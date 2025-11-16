@@ -1,0 +1,28 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model GroundStation {
+  id                   String   @id @default(uuid())
+  name                 String
+  location             String
+  antennas             Int
+  supportedFrequencies String[]
+  createdAt            DateTime @default(now())
+}
+
+model PassWindow {
+  id              String   @id @default(uuid())
+  satelliteId     String
+  groundStationId String
+  startTime       DateTime
+  endTime         DateTime
+
+  @@index([satelliteId])
+  @@index([groundStationId])
+}
