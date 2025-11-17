@@ -90,6 +90,53 @@ app.delete('/ground-stations/:id', async (req, res) => {
 
 
 
+// ---------------------------- PASS WINDOW -----------------------------------
+app.post('/pass-windows', async (req, res) => {
+  try {
+    const { satelliteId, groundStationId, startTime, endTime } = req.body;
+
+    if (!satelliteId || !groundStationId || !startTime || !endTime) {
+      return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    const newPW = await prisma.passWindow.create({
+      data: {
+        satelliteId,
+        groundStationId,
+        startTime: new Date(startTime),
+        endTime: new Date(endTime),
+      },
+    });
+
+    res.status(201).json({ passWindow: newPW });
+  } catch (err) {
+    if (err instanceof Error) res.status(500).json({ error: err.message });
+    else res.status(500).json({ error: 'Unknown error' });
+  }
+}); // create pass window
+
+app.get('/pass-windows', async (req, res) => {
+  try {
+    const { satelliteId, groundStationId } = req.query;
+
+    const filters: any = {};
+    if (satelliteId) filters.satelliteId = satelliteId;
+    if (groundStationId) filters.groundStationId = groundStationId;
+
+    const passWindows = await prisma.passWindow.findMany({
+      where: filters,
+    });
+
+    res.json({ passWindows });
+  } catch (err) {
+    if (err instanceof Error) res.status(500).json({ error: err.message });
+    else res.status(500).json({ error: 'Unknown error' });
+  }
+}); // get all pass windows
+
+
+
+
 
 
 app.listen(PORT, () => {

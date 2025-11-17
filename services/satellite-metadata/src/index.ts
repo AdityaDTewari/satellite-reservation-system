@@ -61,20 +61,25 @@ app.get("/satellites/:id", async (req, res) => {
     }
 }); // get satellite by id
 
-app.post("/satellites", async (req, res) => {
-    try {
-        const { name, orbitalSlot, frequencyBand, tle_orbit_data, operator } = req.body;
-        const newSatellite = await prisma.satellite.create({
-            data: { name, orbitalSlot, frequencyBand, tle_orbit_data, operator },
-        });
-        res.json(201).json({ satellite: newSatellite });
-    } catch(err) {
-        if (err instanceof Error) {
-            res.status(500).json({ error: err.message });
-        } else {
-            res.status(500).json({ error: "unkown error "});
-        }
+app.post('/satellites', async (req, res) => {
+  try {
+    const { name, orbitalSlot, frequencyBand, tle_orbit_data, operator } = req.body;
+
+    if (!name || !orbitalSlot || !frequencyBand || !tle_orbit_data || !operator) {
+      return res.status(400).json({ error: 'All fields are required' });
     }
+
+    const newSat = await prisma.satellite.create({
+      data: { name, orbitalSlot, frequencyBand, tle_orbit_data, operator },
+    });
+
+    return res.status(201).json({ satellite: newSat }); // use return to avoid falling through
+
+  } catch (err) {
+    // Only one response here as well
+    if (err instanceof Error) return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: 'Unknown error' });
+  }
 }); // add new satellite
 
 app.put("/satellites/:id", async (req, res) => {
