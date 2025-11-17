@@ -1,0 +1,35 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: satellite_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: sat_user
+      POSTGRES_PASSWORD: sat_pass
+      POSTGRES_DB: satellite
+    volumes:
+      - satellite_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - satellite_net
+
+  redis:
+    image: redis:7
+    container_name: satellite_redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    networks:
+      - satellite_net
+
+volumes:
+  satellite_data:
+
+networks:
+  satellite_net:
+    name: satellite_net
+    driver: bridge

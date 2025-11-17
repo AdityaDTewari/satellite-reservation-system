@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import prisma from "../db/prisma";
-import { error } from "console";
+import redlock from "../db/redlock";
 
 import axios from "axios";
 
@@ -10,7 +10,6 @@ const GS_SERVICE_URL = "http://localhost:3001";
 export const createReservation = async (req: Request, res: Response) => {
     try {
         const { satelliteId, groundStationId, userId, reservedStart, reservedEnd } = req.body;
-
         // Validate required fields
         if (!satelliteId || !groundStationId || !userId || !reservedStart || !reservedEnd) {
             return res.status(400).json({ error: "Missing required reservation fields" });
@@ -28,11 +27,6 @@ export const createReservation = async (req: Request, res: Response) => {
             else 
                 return res.status(500).json({ error: 'Unknown error' });
         }
-
-
-        // const satResp = await axios.get(`${SAT_SERVICE_URL}/satellites/${satelliteId}`);
-        // if (!satResp.data.satellite)
-        //     return res.status(404).json({ error: 'Satellite not found'});
 
         // validate ground station
         try {
@@ -75,40 +69,50 @@ export const createReservation = async (req: Request, res: Response) => {
         if (!isWithinPassWindow) {
             return res.status(400).json({ error: "Requested reservation time does not fall within any valid satellite pass window" });
         }
-        
 
-        const conflict = await prisma.reservation.findFirst({
-            where: {
-                groundStationId,
-                OR: [
-                    {
-                        reservedStart: { lt: new Date(reservedEnd) },
-                        reservedEnd: { gt: new Date(reservedStart) }
-                    }
-                ]
-            }
-        });
+        // accquire lock before conflict check and creation
+        const lockKey = `locks:groundStation:${groundStationId}`;
 
-        if (conflict) {
-            return res.status(409).json({
-                error: 'Time window conflict with an existing reservation',
-                conflict
+        try {
+            const lock = await redlock.acquire([lockKey], 5000);
+
+            const conflict = await prisma.reservation.findFirst({
+                where: {
+                    groundStationId,
+                    OR: [
+                        {
+                            reservedStart: { lt: new Date(reservedEnd) },
+                            reservedEnd: { gt: new Date(reservedStart) }
+                        }
+                    ]
+                }
             });
-        }
 
-        // create reservation
-        const reservation = await prisma.reservation.create({
-            data: {
-                satelliteId,
-                groundStationId,
-                userId,
-                reservedStart: new Date(reservedStart),
-                reservedEnd: new Date(reservedEnd),
-                status: "CONFIRMED"
+            if (conflict) {
+                return res.status(409).json({
+                    error: 'Time window conflict with an existing reservation',
+                    conflict
+                });
             }
-        });
 
-        res.status(201).json( { reservation });
+            // create reservation
+            const reservation = await prisma.reservation.create({
+                data: {
+                    satelliteId,
+                    groundStationId,
+                    userId,
+                    reservedStart: new Date(reservedStart),
+                    reservedEnd: new Date(reservedEnd),
+                    status: "CONFIRMED"
+                }
+            });
+
+            res.status(201).json( { reservation });
+
+        } catch (err) {
+            console.log("Lock acquisition failed:", err);
+            return res.status(503).json({ error: "Could not acquire lock, please try again" });
+        }
     } catch (error: any) {
         if (axios.isAxiosError(error)) {
             // If Satellite/Ground Station service call fails
