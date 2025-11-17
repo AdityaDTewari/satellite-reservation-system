@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import prisma from "../db/prisma";
 import redlock from "../db/redlock";
+import { publishReservationCreated } from "../publisher";
 
 import axios from "axios";
 
@@ -107,6 +108,12 @@ export const createReservation = async (req: Request, res: Response) => {
                 }
             });
 
+            try {
+                await publishReservationCreated(reservation);
+            } catch (err) {
+                console.error("Failed to publish reservation event:", err);
+            }
+            
             res.status(201).json( { reservation });
 
         } catch (err) {
